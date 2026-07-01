@@ -37,8 +37,25 @@ def precompute_p_rm(
 
     out: list[Pair] = []
     for pair in tqdm(pairs, desc="RM precompute", disable=not show_progress):
-        p_rm = rm.pref_prob_from_scores(
-            score(pair.prompt, pair.y1), score(pair.prompt, pair.y2), beta=beta
-        )
-        out.append(pair.with_p_rm(p_rm))
+        s1 = score(pair.prompt, pair.y1)
+        s2 = score(pair.prompt, pair.y2)
+        p_rm = rm.pref_prob_from_scores(s1, s2, beta=beta)
+        out.append(pair.with_p_rm(p_rm, rm_score1=s1, rm_score2=s2))
+    return out
+
+
+def recompute_p_rm(pairs: list[Pair], beta: float) -> list[Pair]:
+    """Recompute ``p_rm`` at a new ``beta`` from stored raw scores (no RM needed).
+
+    Lets you retune the Bradley-Terry temperature to keep soft labels without
+    re-running the reward model. Pairs must already carry ``rm_score1/2``.
+    """
+    from open_argo.scoring.metrics import bradley_terry
+
+    out: list[Pair] = []
+    for p in pairs:
+        if p.rm_score1 is None or p.rm_score2 is None:
+            raise ValueError("recompute_p_rm needs stored rm_score1/rm_score2 on every pair")
+        p_rm = bradley_terry(p.rm_score1, p.rm_score2, beta)
+        out.append(p.with_p_rm(p_rm, rm_score1=p.rm_score1, rm_score2=p.rm_score2))
     return out

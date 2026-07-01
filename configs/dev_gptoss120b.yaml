@@ -1,0 +1,53 @@
+# Dev smoke run against REAL models on this node.
+#   RM     = Skywork-Reward-Llama-3.1-8B-v0.2 (local, offline precompute only)
+#   Judge  = gpt-oss-120b served by vLLM at localhost:8000
+#   Policy = reuses the judge (frozen gpt-oss, one server) -> OPRO-only
+#
+# Small pool/steps so the whole real pipeline runs in a few minutes.
+#   1) open-argo -c configs/dev_gptoss120b.yaml precompute
+#   2) (serve gpt-oss-120b via vLLM on :8000)
+#   3) open-argo -c configs/dev_gptoss120b.yaml run
+
+rm:
+  type: skywork
+  name: Skywork/Skywork-Reward-Llama-3.1-8B-v0.2
+  beta: 0.05                  # Skywork emits ~50-logit gaps; beta~0.05 keeps soft labels
+                             # (p_rm recomputed from stored raw scores on load)
+
+judge:
+  type: llm
+  name: openai/gpt-oss-120b
+  beta: 0.2
+  reasoning_effort: low
+  scale_max: 10
+  backend:
+    base_url: http://localhost:8000/v1
+
+policy:
+  reuse_judge: true          # frozen gpt-oss as the rubric generator (no 2nd server)
+  reasoning_effort: medium
+
+data:
+  source: skywork            # Skywork-Reward-Preference-80K-v0.2 (matches the RM)
+  pool_size: 400
+  batch_B: 16
+  resample_B: true
+  eval_size: 100
+  seed: 0
+  precompute_path: data/cache/skywork80k_dev.jsonl
+
+optimizer:
+  type: opro
+  selection_strategy: two_pool
+  n_rubrics: 6
+  top_k: 12
+  temperature: 0.8
+  steps: 6
+
+scorer:
+  objective: kl_softlabels
+  label_source: rm
+  mode: pointwise
+
+output_dir: runs/dev_gptoss120b
+eval_every: 1

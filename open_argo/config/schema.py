@@ -43,6 +43,11 @@ class PolicyConfig(BaseModel):
     name: str = "gpt-oss-120b"  # v1 frozen; v2 GRPO: Qwen3-32B dense + LoRA
     reasoning_effort: str = "medium"
     backend: BackendConfig = Field(default_factory=BackendConfig)
+    # If true, the policy reuses the judge's model+endpoint as a frozen rubric
+    # generator (one vLLM server, no extra GPU). This is the OPRO-first path.
+    # Set false and point `backend` at a separate dense model (e.g. Qwen3-14B/32B
+    # thinking) when you want a distinct, LoRA-trainable policy for GRPO (v2).
+    reuse_judge: bool = False
 
 
 class DataConfig(BaseModel):

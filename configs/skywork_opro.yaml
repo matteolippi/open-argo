@@ -5,12 +5,12 @@
 
 rm:
   type: skywork
-  name: Skywork/Skywork-Reward-Llama-3.1-8B
+  name: Skywork/Skywork-Reward-Llama-3.1-8B-v0.2
   beta: 1.0
 
 judge:
   type: llm
-  name: gpt-oss-120b
+  name: openai/gpt-oss-120b
   beta: 0.2                       # calibrated for a 0-10 grade scale (see NOTES); tune per RM
   reasoning_effort: low          # low for the inner loop; bump to high for final eval
   scale_max: 10
@@ -18,20 +18,23 @@ judge:
     base_url: http://localhost:8000/v1
 
 policy:
-  type: llm
-  name: gpt-oss-120b             # v1 frozen policy; v2 GRPO would use Qwen3-32B dense + LoRA
+  # OPRO-first: reuse the frozen judge as the rubric generator (one server).
+  reuse_judge: true
   reasoning_effort: medium
-  backend:
-    base_url: http://localhost:8000/v1
+  # For a distinct, LoRA-trainable policy (v2 GRPO), set reuse_judge: false and
+  # point at a dense thinking model on its own endpoint, e.g.:
+  #   reuse_judge: false
+  #   name: Qwen/Qwen3-14B
+  #   backend: { base_url: http://localhost:8001/v1 }
 
 data:
-  source: ultrafeedback
+  source: skywork                 # Skywork-Reward-Preference-80K-v0.2 (matches the RM)
   pool_size: 4000
   batch_B: 64
   resample_B: true
   eval_size: 800
   seed: 0
-  precompute_path: data/cache/ultrafeedback_skywork.jsonl
+  precompute_path: data/cache/skywork80k_skyworkrm.jsonl
 
 optimizer:
   type: opro

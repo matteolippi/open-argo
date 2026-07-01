@@ -25,7 +25,17 @@ class Pair(BaseModel):
         default=None,
         description="RM's soft preference P(y1 > y2), filled by offline precompute.",
     )
+    # Raw RM scores are stored so p_rm can be recomputed at any Bradley-Terry beta
+    # WITHOUT re-running the (expensive) RM. Real RMs emit large logit gaps that
+    # saturate the sigmoid at beta=1, so beta must be calibrated per RM to keep
+    # the soft labels ARGO relies on — this makes that calibration cheap.
+    rm_score1: float | None = Field(default=None, description="Raw RM score for y1.")
+    rm_score2: float | None = Field(default=None, description="Raw RM score for y2.")
 
-    def with_p_rm(self, p_rm: float) -> Pair:
-        """Return a copy with the RM preference probability attached."""
-        return self.model_copy(update={"p_rm": p_rm})
+    def with_p_rm(
+        self, p_rm: float, *, rm_score1: float | None = None, rm_score2: float | None = None
+    ) -> Pair:
+        """Return a copy with the RM preference probability (and raw scores) attached."""
+        return self.model_copy(
+            update={"p_rm": p_rm, "rm_score1": rm_score1, "rm_score2": rm_score2}
+        )

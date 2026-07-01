@@ -68,10 +68,13 @@ def build_policy(cfg: RunConfig) -> Policy:
     from open_argo.backends.openai_compat import OpenAICompatBackend
     from open_argo.policy.llm import LLMPolicy
 
+    # reuse_judge: the frozen policy is the judge's own model+endpoint (OPRO-first,
+    # one server). Otherwise use the policy's own model+backend (separate, e.g. a
+    # dense Qwen3 model for GRPO).
+    name = cfg.judge.name if cfg.policy.reuse_judge else cfg.policy.name
+    backend_cfg = cfg.judge.backend if cfg.policy.reuse_judge else cfg.policy.backend
     backend = OpenAICompatBackend(
-        cfg.policy.name,
-        base_url=cfg.policy.backend.base_url,
-        api_key=cfg.policy.backend.api_key,
+        name, base_url=backend_cfg.base_url, api_key=backend_cfg.api_key
     )
     return LLMPolicy(backend, reasoning_effort=cfg.policy.reasoning_effort)
 
@@ -110,9 +113,15 @@ def prepare_pairs(cfg: RunConfig, rm: RewardModel) -> list[Pair]:
     """Load pairs and ensure ``p_rm`` is filled (offline precompute if needed)."""
     if cfg.data.precompute_path and Path(cfg.data.precompute_path).exists():
         pairs = load_jsonl(cfg.data.precompute_path)
+        if pairs and pairs[0].rm_score1 is not None:
+            # Raw scores stored -> recompute p_rm at the config's beta cheaply,
+            # so beta is a live calibration knob without re-running the RM.
+            from open_argo.data.precompute import recompute_p_rm
+
+            return recompute_p_rm(pairs, cfg.rm.beta)
         if pairs and pairs[0].p_rm is not None:
             return pairs
-        # Precompute file lacks p_rm — fall through and compute it.
+        # Precompute file lacks p_rm and raw scores — fall through and compute it.
 
     pairs = load_pairs(cfg.data.source, limit=cfg.data.pool_size, path=cfg.data.path)
     pairs = precompute_p_rm(pairs, rm, beta=cfg.rm.beta)

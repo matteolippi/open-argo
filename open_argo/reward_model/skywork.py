@@ -55,10 +55,11 @@ class SkyworkRewardModel(BaseRewardModel):
         inputs = self.tokenizer.apply_chat_template(
             conv,
             tokenize=True,
+            return_dict=True,  # transformers 5.x returns a BatchEncoding, not a bare tensor
             return_tensors="pt",
             truncation=True,
             max_length=self.max_length,
         ).to(self.model.device)
         with self._torch.no_grad():
-            logits = self.model(inputs).logits  # shape [1, 1]
+            logits = self.model(**inputs).logits  # shape [1, 1]
         return float(logits[0][0].item())

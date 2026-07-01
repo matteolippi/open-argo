@@ -102,6 +102,23 @@ def _extract_text(turns) -> str:
     return str(turns)
 
 
+def _split_conversation(conv) -> tuple[str, str]:
+    """Split a chat-format preference entry into (prompt, response).
+
+    Datasets like Skywork-80K and ultrafeedback store ``chosen``/``rejected`` as
+    full conversations ``[{role: user, ...}, {role: assistant, ...}]``. The
+    response is the last assistant turn; the prompt is everything before it. If
+    the entry is already a bare string, it is treated as the response with an
+    empty prompt.
+    """
+    if not isinstance(conv, list) or not conv:
+        return "", _extract_text(conv)
+    last = conv[-1]
+    response = str(last.get("content", "")) if isinstance(last, dict) else str(last)
+    prompt = _extract_text(conv[:-1])
+    return prompt, response
+
+
 def _load_hf_chosen_rejected(source: str, *, limit: int | None) -> list[Pair]:
     load_dataset = _require_datasets()
     repo_id, split = _HF_SOURCES[source]
@@ -110,9 +127,9 @@ def _load_hf_chosen_rejected(source: str, *, limit: int | None) -> list[Pair]:
         ds = ds.select(range(min(limit, len(ds))))
     pairs: list[Pair] = []
     for row in ds:
-        prompt = row.get("prompt") or _extract_text(row.get("chosen"))
-        chosen = _extract_text(row["chosen"])
-        rejected = _extract_text(row["rejected"])
+        prompt_c, chosen = _split_conversation(row["chosen"])
+        prompt_r, rejected = _split_conversation(row["rejected"])
+        prompt = row.get("prompt") or prompt_c or prompt_r
         # y1 = chosen so human_label is always 1 (chosen preferred over rejected).
         pairs.append(Pair(prompt=prompt, y1=chosen, y2=rejected, human_label=1))
     return pairs
