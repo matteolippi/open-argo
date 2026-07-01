@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# Tooling
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# open-argo artifacts (optimizer trajectories, rubric dumps, plots, RM precompute)
+runs/
+*.jsonl
+data/cache/
+wandb/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store

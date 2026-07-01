@@ -1,0 +1,50 @@
+# Reproduction config: OPRO on the Skywork RM, gpt-oss judge/policy.
+# Assumes a local vLLM server (or set backend.base_url to a hosted endpoint):
+#   vllm serve openai/gpt-oss-120b --port 8000
+# then base_url: http://localhost:8000/v1
+
+rm:
+  type: skywork
+  name: Skywork/Skywork-Reward-Llama-3.1-8B
+  beta: 1.0
+
+judge:
+  type: llm
+  name: gpt-oss-120b
+  beta: 0.2                       # calibrated for a 0-10 grade scale (see NOTES); tune per RM
+  reasoning_effort: low          # low for the inner loop; bump to high for final eval
+  scale_max: 10
+  backend:
+    base_url: http://localhost:8000/v1
+
+policy:
+  type: llm
+  name: gpt-oss-120b             # v1 frozen policy; v2 GRPO would use Qwen3-32B dense + LoRA
+  reasoning_effort: medium
+  backend:
+    base_url: http://localhost:8000/v1
+
+data:
+  source: ultrafeedback
+  pool_size: 4000
+  batch_B: 64
+  resample_B: true
+  eval_size: 800
+  seed: 0
+  precompute_path: data/cache/ultrafeedback_skywork.jsonl
+
+optimizer:
+  type: opro
+  selection_strategy: global_topk   # switch to two_pool if the buffer collapses
+  n_rubrics: 8
+  top_k: 12
+  temperature: 0.8
+  steps: 30
+
+scorer:
+  objective: kl_softlabels          # the paper's objective; 'accuracy' also available
+  label_source: rm                  # 'human' for the RM-vs-human-labels ablation
+  mode: pointwise
+
+output_dir: runs/skywork_opro
+eval_every: 1

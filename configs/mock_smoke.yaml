@@ -1,0 +1,29 @@
+# Offline smoke test: the entire ARGO loop with mock RM/judge/policy.
+# No GPU, no network. Runs in seconds and should show held-out agreement climb
+# well above chance as OPRO discovers the "completeness + worked example" rubric.
+#
+#   open-argo -c configs/mock_smoke.yaml run
+
+mock: true
+
+data:
+  source: synthetic
+  pool_size: 400
+  batch_B: 32
+  eval_size: 100
+  seed: 0
+
+optimizer:
+  type: opro
+  selection_strategy: two_pool
+  n_rubrics: 8
+  top_k: 12
+  steps: 15
+
+scorer:
+  objective: kl_softlabels
+  label_source: rm
+  mode: pointwise
+
+output_dir: runs/mock_smoke
+eval_every: 1
