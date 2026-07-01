@@ -14,6 +14,15 @@
 
 ## What ARGO does
 
+<p align="center">
+  <img src="docs/figures/argo_overview.png" alt="ARGO loop: an RL policy proposes candidate rubrics; an LLM judge scores each rubric by how well it reproduces the black-box RM's preferences over a batch of pairs; past (rubric, score) attempts feed back to the policy." width="80%">
+</p>
+
+<p align="center"><sub>
+The ARGO loop (Figure 1 from Sodhi et al., 2026). © OpenAI — reproduced here for
+reference/illustration only; not covered by this repository's Apache-2.0 license.
+</sub></p>
+
 A reward model (RM) is a black box: given `(prompt, y1, y2)` it prefers one
 completion. ARGO explains *what the RM rewards* by searching for a natural-language
 **rubric** that, when handed to a frozen rubric-conditioned **LLM judge**, makes
