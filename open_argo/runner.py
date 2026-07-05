@@ -157,7 +157,7 @@ def run(cfg: RunConfig) -> dict:
     # RM is built lazily inside prepare_pairs, only if precompute is missing.
     pairs = prepare_pairs(cfg)
     pool, eval_pairs = train_eval_split(pairs, cfg.data.eval_size, seed=cfg.data.seed)
-    print(f"[open-argo] pool={len(pool)} eval={len(eval_pairs)} pairs")
+    print(f"[open-argo] pool={len(pool)} eval={len(eval_pairs)} pairs", flush=True)
 
     wandb_run = _maybe_init_wandb(cfg)
 
@@ -191,7 +191,8 @@ def run(cfg: RunConfig) -> dict:
                 )
                 print(
                     f"[open-argo] step {step:>3} | "
-                    f"train {result.best_score:+.3f} | held-out {agree}"
+                    f"train {result.best_score:+.3f} | held-out {agree}",
+                    flush=True,
                 )
                 if agree.accuracy > best_overall[0]:
                     best_overall = (agree.accuracy, agree)

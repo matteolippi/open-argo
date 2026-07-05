@@ -1,0 +1,52 @@
+# Scaled arena run: tighter eval CIs + more OPRO signal/exploration.
+#   - eval n=600 (CI ~±4% vs ±7% at 200)
+#   - batch B=48 (less per-step noise -> cleaner optimizer signal)
+#   - 20 steps, 10 rubrics/step, temperature 1.0 (more exploration vs the plateau)
+#
+#   1) open-argo -c configs/arena_scaled.yaml precompute   # ~4200 pairs, Skywork on GPU
+#   2) serve gpt-oss-120b on :8000
+#   3) open-argo -c configs/arena_scaled.yaml run
+
+rm:
+  type: skywork
+  name: Skywork/Skywork-Reward-Llama-3.1-8B-v0.2
+  beta: 0.05
+
+judge:
+  type: llm
+  name: openai/gpt-oss-120b
+  beta: 0.2
+  reasoning_effort: low
+  scale_max: 10
+  backend:
+    base_url: http://localhost:8000/v1
+
+policy:
+  reuse_judge: true
+  reasoning_effort: medium
+
+data:
+  source: arena55k
+  pool_size: 4200            # 3600 train pool + 600 held-out eval
+  batch_B: 48
+  resample_B: true
+  eval_size: 600
+  seed: 0
+  precompute_path: data/cache/arena55k_4k_skyworkrm.jsonl
+
+optimizer:
+  type: opro
+  selection_strategy: two_pool
+  n_rubrics: 10
+  top_k: 12
+  temperature: 1.0           # push exploration harder against the OPRO plateau
+  steps: 20
+
+scorer:
+  objective: kl_softlabels
+  label_source: rm
+  mode: pointwise
+  max_concurrency: 48
+
+output_dir: runs/arena_scaled
+eval_every: 2                # eval every other step to keep the bigger eval affordable
