@@ -109,8 +109,14 @@ def build_optimizer(cfg: RunConfig, policy: Policy) -> OPROOptimizer:
 # --------------------------------------------------------------------------- #
 # Data preparation
 # --------------------------------------------------------------------------- #
-def prepare_pairs(cfg: RunConfig, rm: RewardModel) -> list[Pair]:
-    """Load pairs and ensure ``p_rm`` is filled (offline precompute if needed)."""
+def prepare_pairs(cfg: RunConfig, rm: RewardModel | None = None) -> list[Pair]:
+    """Load pairs and ensure ``p_rm`` is filled (offline precompute if needed).
+
+    The reward model is loaded lazily: if a precompute file with raw scores (or
+    p_rm) already exists, the RM is never built — so a cached run does not pull
+    the 8B RM onto the GPUs the judge is serving on. ``rm`` may be a callable that
+    returns a RewardModel, built only when precompute is actually required.
+    """
     if cfg.data.precompute_path and Path(cfg.data.precompute_path).exists():
         pairs = load_jsonl(cfg.data.precompute_path)
         if pairs and pairs[0].rm_score1 is not None:
@@ -124,6 +130,10 @@ def prepare_pairs(cfg: RunConfig, rm: RewardModel) -> list[Pair]:
         # Precompute file lacks p_rm and raw scores — fall through and compute it.
 
     pairs = load_pairs(cfg.data.source, limit=cfg.data.pool_size, path=cfg.data.path)
+    if rm is None:
+        rm = build_reward_model(cfg)  # only now do we need the RM on a GPU
+    elif callable(rm) and not hasattr(rm, "score"):
+        rm = rm()
     pairs = precompute_p_rm(pairs, rm, beta=cfg.rm.beta)
     if cfg.data.precompute_path:
         save_jsonl(pairs, cfg.data.precompute_path)
@@ -138,13 +148,13 @@ def run(cfg: RunConfig) -> dict:
     out_dir = Path(cfg.output_dir)
     (out_dir / "rubrics").mkdir(parents=True, exist_ok=True)
 
-    rm = build_reward_model(cfg)
     judge = build_judge(cfg)
     policy = build_policy(cfg)
     scorer = build_scorer(cfg, judge)
     optimizer = build_optimizer(cfg, policy)
 
-    pairs = prepare_pairs(cfg, rm)
+    # RM is built lazily inside prepare_pairs, only if precompute is missing.
+    pairs = prepare_pairs(cfg)
     pool, eval_pairs = train_eval_split(pairs, cfg.data.eval_size, seed=cfg.data.seed)
     print(f"[open-argo] pool={len(pool)} eval={len(eval_pairs)} pairs")
 

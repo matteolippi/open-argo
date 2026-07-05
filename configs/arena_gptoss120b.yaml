@@ -1,0 +1,52 @@
+# Real experiment: interpret Skywork on LMArena battles (non-trivial RM preferences).
+#   RM     = Skywork-Reward-Llama-3.1-8B-v0.2 (offline precompute)
+#   Judge  = gpt-oss-120b @ vLLM :8000
+#   Policy = reuses the judge (frozen gpt-oss)
+#   Data   = lmarena-ai/arena-human-preference-55k (real head-to-head votes)
+#
+#   1) open-argo -c configs/arena_gptoss120b.yaml precompute   # Skywork on GPU
+#   2) serve gpt-oss-120b on :8000
+#   3) open-argo -c configs/arena_gptoss120b.yaml run
+
+rm:
+  type: skywork
+  name: Skywork/Skywork-Reward-Llama-3.1-8B-v0.2
+  beta: 0.05                 # retune from stored raw scores once the gap dist is known
+
+judge:
+  type: llm
+  name: openai/gpt-oss-120b
+  beta: 0.2
+  reasoning_effort: low
+  scale_max: 10
+  backend:
+    base_url: http://localhost:8000/v1
+
+policy:
+  reuse_judge: true
+  reasoning_effort: medium
+
+data:
+  source: arena55k
+  pool_size: 1000
+  batch_B: 16
+  resample_B: true
+  eval_size: 200
+  seed: 0
+  precompute_path: data/cache/arena55k_skyworkrm.jsonl
+
+optimizer:
+  type: opro
+  selection_strategy: two_pool
+  n_rubrics: 6
+  top_k: 12
+  temperature: 0.8
+  steps: 10
+
+scorer:
+  objective: kl_softlabels
+  label_source: rm            # switch to 'human' for the RM-vs-human ablation
+  mode: pointwise
+
+output_dir: runs/arena_gptoss120b
+eval_every: 1

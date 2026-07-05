@@ -14,6 +14,7 @@ step fills ``p_rm`` afterward.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from open_argo.data.schema import Pair
@@ -23,6 +24,15 @@ from open_argo.data.schema import Pair
 _HF_SOURCES = {
     "ultrafeedback": ("HuggingFaceH4/ultrafeedback_binarized", "train_prefs"),
     "skywork": ("Skywork/Skywork-Reward-Preference-80K-v0.2", "train"),
+}
+
+# LMArena human-preference battles: real head-to-head votes between many models
+# on the same prompt. Unlike curated chosen/rejected sets, the two responses are
+# of comparable, varied quality, so the RM's preference over them is non-trivial
+# — the regime ARGO needs. Human labels enable the RM-vs-human ablation.
+_ARENA_SOURCES = {
+    "arena55k": "lmarena-ai/arena-human-preference-55k",
+    "arena140k": "lmarena-ai/arena-human-preference-140k",
 }
 
 
@@ -40,13 +50,15 @@ def load_pairs(source: str, *, limit: int | None = None, path: str | None = None
         return load_jsonl(path, limit=limit)
     if source == "helpsteer2":
         return _load_helpsteer2(limit=limit)
+    if source in _ARENA_SOURCES:
+        return _load_arena(_ARENA_SOURCES[source], limit=limit)
     if source in _HF_SOURCES:
         return _load_hf_chosen_rejected(source, limit=limit)
     raise ValueError(f"unknown data source {source!r}; known: {_known_sources()}")
 
 
 def _known_sources() -> list[str]:
-    return ["synthetic", "jsonl", "helpsteer2", *_HF_SOURCES]
+    return ["synthetic", "jsonl", "helpsteer2", *_ARENA_SOURCES, *_HF_SOURCES]
 
 
 # --------------------------------------------------------------------------- #
@@ -132,6 +144,42 @@ def _load_hf_chosen_rejected(source: str, *, limit: int | None) -> list[Pair]:
         prompt = row.get("prompt") or prompt_c or prompt_r
         # y1 = chosen so human_label is always 1 (chosen preferred over rejected).
         pairs.append(Pair(prompt=prompt, y1=chosen, y2=rejected, human_label=1))
+    return pairs
+
+
+def _load_arena(repo_id: str, *, limit: int | None) -> list[Pair]:
+    """Load LMArena head-to-head battles as preference pairs.
+
+    ``prompt``/``response_a``/``response_b`` are JSON-encoded multi-turn lists;
+    we take the first exchange as a single-turn pair (y1=A, y2=B). The human label
+    comes from the winner columns (ties / both-bad have no directional label and
+    are kept with ``human_label=None`` so they still exercise the RM but are
+    skipped by the human-label ablation).
+    """
+    load_dataset = _require_datasets()
+    ds = load_dataset(repo_id, split="train")
+    if limit is not None:
+        ds = ds.select(range(min(limit, len(ds))))
+    pairs: list[Pair] = []
+    for row in ds:
+        try:
+            prompts = json.loads(row["prompt"])
+            resp_a = json.loads(row["response_a"])
+            resp_b = json.loads(row["response_b"])
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if not (prompts and resp_a and resp_b):
+            continue
+        prompt, y1, y2 = str(prompts[0]), str(resp_a[0]), str(resp_b[0])
+        if not y1 or not y2 or y1 == "null" or y2 == "null":
+            continue
+        if row.get("winner_model_a"):
+            human_label = 1
+        elif row.get("winner_model_b"):
+            human_label = 0
+        else:
+            human_label = None  # tie or both-bad
+        pairs.append(Pair(prompt=prompt, y1=y1, y2=y2, human_label=human_label))
     return pairs
 
 

@@ -30,19 +30,19 @@ policy:
 data:
   source: skywork            # Skywork-Reward-Preference-80K-v0.2 (matches the RM)
   pool_size: 400
-  batch_B: 16
+  batch_B: 12                # small for a fast, sequential-client dev smoke
   resample_B: true
-  eval_size: 100
+  eval_size: 60
   seed: 0
   precompute_path: data/cache/skywork80k_dev.jsonl
 
 optimizer:
   type: opro
   selection_strategy: two_pool
-  n_rubrics: 6
-  top_k: 12
+  n_rubrics: 4
+  top_k: 8
   temperature: 0.8
-  steps: 6
+  steps: 4
 
 scorer:
   objective: kl_softlabels

@@ -75,9 +75,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     if args.pairs:
         eval_pairs = load_jsonl(args.pairs)
     else:
-        from open_argo.runner import build_reward_model
-
-        pairs = prepare_pairs(cfg, build_reward_model(cfg))
+        pairs = prepare_pairs(cfg)  # RM built lazily only if precompute is missing
         _, eval_pairs = train_eval_split(pairs, cfg.data.eval_size, seed=cfg.data.seed)
 
     result = held_out_agreement(scorer, rubric, eval_pairs)
