@@ -86,6 +86,7 @@ def build_scorer(cfg: RunConfig, judge: Judge) -> Scorer:
         label_source=LabelSource(cfg.scorer.label_source),
         judge_beta=cfg.judge.beta,
         mode=cfg.scorer.mode,
+        max_concurrency=cfg.scorer.max_concurrency,
     )
 
 

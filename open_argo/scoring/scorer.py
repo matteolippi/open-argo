@@ -46,6 +46,7 @@ class Scorer:
         label_source: LabelSource = LabelSource.RM,
         judge_beta: float = 0.2,
         mode: str = "pointwise",
+        max_concurrency: int = 16,
     ) -> None:
         if mode not in ("pointwise", "pairwise"):
             raise ValueError(f"mode must be 'pointwise' or 'pairwise', got {mode!r}")
@@ -54,6 +55,9 @@ class Scorer:
         self.label_source = LabelSource(label_source)
         self.judge_beta = judge_beta
         self.mode = mode
+        # Judge calls are network-bound (HTTP to a served model); grading many
+        # completions concurrently keeps the judge busy instead of one-at-a-time.
+        self.max_concurrency = max(1, max_concurrency)
 
     # ------------------------------------------------------------------ #
     # Judge preferences
@@ -62,29 +66,45 @@ class Scorer:
         """Return the judge's P(y1 > y2) under ``rubric`` for each pair.
 
         In ``pointwise`` mode (default) each unique (prompt, completion) is
-        graded once per step via a dedup dict, then combined with Bradley-Terry
-        — a completion appearing in several pairs is not re-graded (SPEC §5).
+        graded once per step, then combined with Bradley-Terry — a completion
+        appearing in several pairs is not re-graded (SPEC §5). Unique completions
+        are graded concurrently (up to ``max_concurrency``) since judge calls are
+        network-bound.
         """
         if self.mode == "pairwise":
-            return [
-                self.judge.pref_prob(p.prompt, p.y1, p.y2, rubric, beta=self.judge_beta)
-                for p in pairs
-            ]
+            return self._map(
+                pairs,
+                lambda p: self.judge.pref_prob(
+                    p.prompt, p.y1, p.y2, rubric, beta=self.judge_beta
+                ),
+            )
 
-        grade_cache: dict[tuple[str, str], float] = {}
-
-        def grade(prompt: str, completion: str) -> float:
-            key = (prompt, completion)
-            if key not in grade_cache:
-                grade_cache[key] = self.judge.grade(prompt, completion, rubric)
-            return grade_cache[key]
+        # Dedup completions across the batch, grade the unique ones concurrently.
+        unique: dict[tuple[str, str], float] = {}
+        for p in pairs:
+            unique.setdefault((p.prompt, p.y1), 0.0)
+            unique.setdefault((p.prompt, p.y2), 0.0)
+        keys = list(unique)
+        grades = self._map(keys, lambda k: self.judge.grade(k[0], k[1], rubric))
+        for k, g in zip(keys, grades, strict=True):
+            unique[k] = g
 
         return [
             bradley_terry(
-                grade(p.prompt, p.y1), grade(p.prompt, p.y2), beta=self.judge_beta
+                unique[(p.prompt, p.y1)], unique[(p.prompt, p.y2)], beta=self.judge_beta
             )
             for p in pairs
         ]
+
+    def _map(self, items: list, fn):
+        """Apply ``fn`` over ``items``, concurrently when it helps, preserving order."""
+        if self.max_concurrency == 1 or len(items) <= 1:
+            return [fn(x) for x in items]
+        from concurrent.futures import ThreadPoolExecutor
+
+        workers = min(self.max_concurrency, len(items))
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            return list(ex.map(fn, items))
 
     # ------------------------------------------------------------------ #
     # The scalar the optimizer maximizes

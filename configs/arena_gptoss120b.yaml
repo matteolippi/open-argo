@@ -47,6 +47,7 @@ scorer:
   objective: kl_softlabels
   label_source: rm            # switch to 'human' for the RM-vs-human ablation
   mode: pointwise
+  max_concurrency: 32         # gpt-oss on vLLM handles many concurrent judge calls
 
 output_dir: runs/arena_gptoss120b
 eval_every: 1

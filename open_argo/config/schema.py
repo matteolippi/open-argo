@@ -80,6 +80,8 @@ class ScorerConfig(BaseModel):
     objective: Literal["kl_softlabels", "accuracy"] = "kl_softlabels"
     label_source: Literal["rm", "human"] = "rm"  # rm=soft RM labels; human=raw labels
     mode: Literal["pointwise", "pairwise"] = "pointwise"
+    # Concurrent judge calls per scoring step (judge calls are network-bound).
+    max_concurrency: int = 16
 
 
 class RunConfig(BaseModel):
