@@ -59,6 +59,19 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_grpo(args: argparse.Namespace) -> int:
+    from open_argo.grpo import run_grpo
+
+    cfg = _load(args.config, args.mock)
+    if args.output_dir:
+        cfg.output_dir = args.output_dir
+    if args.steps:
+        cfg.grpo.max_steps = args.steps
+    summary = run_grpo(cfg)
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
 def _cmd_eval(args: argparse.Namespace) -> int:
     from open_argo.data.loaders import load_jsonl
     from open_argo.data.splits import train_eval_split
@@ -97,6 +110,11 @@ def build_parser() -> argparse.ArgumentParser:
     sr.add_argument("--output-dir", help="Override output_dir.")
     sr.add_argument("--steps", type=int, help="Override optimizer.steps.")
     sr.set_defaults(func=_cmd_run)
+
+    sg = sub.add_parser("grpo", help="Run v2 GRPO training of the policy.")
+    sg.add_argument("--output-dir", help="Override output_dir.")
+    sg.add_argument("--steps", type=int, help="Override grpo.max_steps.")
+    sg.set_defaults(func=_cmd_grpo)
 
     se = sub.add_parser("eval", help="Held-out agreement for a saved rubric.")
     se.add_argument("--rubric", required=True, help="Path to a rubric JSON file.")

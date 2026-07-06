@@ -28,13 +28,18 @@ from open_argo.scoring.scorer import Scorer
 
 
 class GRPOOptimizer:
-    """Stub for the v2 GRPO optimizer. Interface-compatible with OPRO."""
+    """GRPO is implemented as a training run, not a per-step meta-prompt optimizer.
+
+    Unlike OPRO, GRPO runs its own TRL training loop, so it lives in
+    ``open_argo.grpo.run_grpo`` rather than the per-step ``Optimizer`` interface.
+    Use the CLI: ``open-argo -c <config> grpo``. It still depends only on the
+    Scorer (the reward function calls ``scorer.score_rubric``).
+    """
 
     def __init__(self, *args, **kwargs) -> None:
         raise NotImplementedError(
-            "GRPOOptimizer is a v2 stub. See the module docstring for the design; "
-            "install 'open-argo[grpo]' and wire up trl.GRPOTrainer with "
-            "scorer.score_rubric as the reward function."
+            "GRPO runs as a training loop, not a per-step optimizer. "
+            "Use `open-argo -c <config> grpo` (open_argo.grpo.run_grpo)."
         )
 
     def step(self, scorer: Scorer, batch: list[Pair]) -> StepResult:  # pragma: no cover

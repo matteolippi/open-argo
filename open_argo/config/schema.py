@@ -84,6 +84,23 @@ class ScorerConfig(BaseModel):
     max_concurrency: int = 16
 
 
+class GrpoConfig(BaseModel):
+    """v2 GRPO settings. Policy = a dense thinking model + LoRA (SPEC §7)."""
+
+    policy_name: str = "Qwen/Qwen3-14B"  # dense -> cleanly LoRA-trainable
+    num_generations: int = 8  # group size G (rubrics sampled per prompt)
+    grad_accum: int = 1
+    max_completion_length: int = 768  # rubric JSON (+ any thinking) fits here
+    temperature: float = 1.0  # sampling temperature for rollouts
+    kl_beta: float = 0.04  # KL penalty to the reference policy (GRPO default)
+    learning_rate: float = 1e-5
+    max_steps: int = 200
+    dataset_size: int = 512  # copies of the fixed rubric-generation prompt
+    eval_every: int = 10  # held-out eval cadence (in optimizer steps)
+    lora_r: int = 16
+    lora_alpha: int = 32
+
+
 class RunConfig(BaseModel):
     """Top-level experiment config."""
 
@@ -93,6 +110,7 @@ class RunConfig(BaseModel):
     data: DataConfig = Field(default_factory=DataConfig)
     optimizer: OptimizerConfig = Field(default_factory=OptimizerConfig)
     scorer: ScorerConfig = Field(default_factory=ScorerConfig)
+    grpo: GrpoConfig = Field(default_factory=GrpoConfig)
 
     output_dir: str = "runs/argo"
     eval_every: int = 1  # evaluate held-out agreement every N steps

@@ -3,6 +3,7 @@
 from open_argo.config.loader import load_config
 from open_argo.config.schema import (
     DataConfig,
+    GrpoConfig,
     JudgeConfig,
     OptimizerConfig,
     PolicyConfig,
@@ -19,5 +20,6 @@ __all__ = [
     "DataConfig",
     "OptimizerConfig",
     "ScorerConfig",
+    "GrpoConfig",
     "load_config",
 ]

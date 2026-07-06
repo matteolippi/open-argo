@@ -1,0 +1,50 @@
+# v2 GRPO: train a Qwen3-14B policy (LoRA) to generate rubrics that maximize the
+# Scorer reward (judge-vs-Skywork agreement). Same RM/judge/data as the OPRO runs,
+# so it's a like-for-like comparison against the ~65% OPRO plateau (~69% ceiling).
+#
+#   1) serve gpt-oss-120b on :8000  (judge, GPUs 0,1)
+#   2) CUDA_VISIBLE_DEVICES=2 open-argo -c configs/arena_grpo.yaml grpo   (policy on GPU 2)
+
+rm:
+  type: skywork
+  name: Skywork/Skywork-Reward-Llama-3.1-8B-v0.2
+  beta: 0.05
+
+judge:
+  type: llm
+  name: openai/gpt-oss-120b
+  beta: 0.2
+  reasoning_effort: low
+  scale_max: 10
+  backend:
+    base_url: http://localhost:8000/v1
+
+data:
+  source: arena55k
+  pool_size: 4200
+  batch_B: 16                 # pairs per reward evaluation (keeps rollouts affordable)
+  resample_B: true
+  eval_size: 600
+  seed: 0
+  precompute_path: data/cache/arena55k_4k_skyworkrm.jsonl
+
+scorer:
+  objective: kl_softlabels
+  label_source: rm
+  mode: pointwise
+  max_concurrency: 48
+
+grpo:
+  policy_name: Qwen/Qwen3-14B
+  num_generations: 8
+  max_completion_length: 512   # thinking disabled -> rubric JSON fits comfortably
+  temperature: 1.0
+  kl_beta: 0.04
+  learning_rate: 1.0e-5
+  max_steps: 200
+  dataset_size: 512
+  eval_every: 10
+  lora_r: 16
+  lora_alpha: 32
+
+output_dir: runs/arena_grpo
