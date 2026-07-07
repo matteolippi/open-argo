@@ -162,6 +162,11 @@ class _EvalCallback:
             self._log.flush()
             return
         agree = held_out_agreement(self.scorer, rubric, self.eval_pairs)
+        # Dump the rubric at this step so its drift over training is inspectable
+        # (mirrors the OPRO runner's per-step rubric dumps).
+        rubric_dir = self.out_dir / "rubrics"
+        rubric_dir.mkdir(exist_ok=True)
+        (rubric_dir / f"step_{step:04d}.json").write_text(rubric.model_dump_json(indent=2))
         print(f"[grpo] step {step:>4} | held-out {agree}", flush=True)
         rec = {"step": step, "held_out_accuracy": agree.accuracy,
                "held_out_ci": [agree.ci_low, agree.ci_high]}
