@@ -16,7 +16,14 @@ set -euo pipefail
 
 CONFIG="${1:-configs/skywork_opro.yaml}"
 SUBCOMMAND="${2:-run}"
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# Under sbatch the script runs from a copy in the slurmd spool dir, so $0 does
+# not point at the repo — rely on the job's working directory instead (submit
+# from the repo root or pass --chdir=<repo>). Outside SLURM, derive it from $0.
+if [ -n "${SLURM_JOB_ID:-}" ]; then
+    REPO="$(pwd)"
+else
+    REPO="$(cd "$(dirname "$0")/.." && pwd)"
+fi
 cd "$REPO"
 
 # Two isolated envs: .venv-serve (vLLM) and .venv (open-argo client).

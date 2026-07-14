@@ -148,3 +148,16 @@ rubrics. An ensemble with fitted weights is a strictly richer class, so
 boosting is also the cleanest test of whether the unexplained ~31% is
 structured (stages keep helping) or noise (α's shrink to ~0 and deltas sit
 inside the paired CI) — either outcome is informative.
+
+**Result (run `runs/arena_boost`, full write-up in
+[results/arena_boost_rubrics.md](results/arena_boost_rubrics.md)):** one
+residual layer helps, then the legible residual is exhausted. Stage 1 (seeded
+best-OPRO rubric) 64.2% → stage 2 **66.9%**, paired Δ **+2.7pp [95% CI +0.1,
++5.2]** — the first statistically significant optimizer gain in the project.
+Stage 2's rubric is exactly the "non-obvious" payoff: explicit chain-of-thought
+display, depth, worked examples, and correct-refusal behavior — quirks the
+generalist rubric misses. Stage 3's α shrank to ~0 (Δ +0.0 [−0.5, +0.5], the
+noise signature); stage 4 earned probe weight but not held-out (Δ −0.9 [−2.2,
++0.3]) — mild probe overfit, correctly flagged by the paired gate. So Skywork's
+arena preferences ≈ human preference + a reasoning-display/refusal bonus +
+rubric-illegible noise.
