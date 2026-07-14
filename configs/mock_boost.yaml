@@ -1,0 +1,33 @@
+# Offline smoke test for residual boosting (mock RM/judge/policy, no GPU).
+# The mock RM rewards completeness + worked examples; stage 1 typically finds
+# one of the two, and the residual stage should surface the other.
+#
+#   open-argo -c configs/mock_boost.yaml boost
+
+mock: true
+
+data:
+  source: synthetic
+  pool_size: 400
+  batch_B: 32
+  eval_size: 100
+  seed: 0
+
+optimizer:
+  type: opro
+  selection_strategy: two_pool
+  n_rubrics: 8
+  top_k: 12
+
+scorer:
+  objective: kl_softlabels
+  label_source: rm
+  mode: pointwise
+
+boost:
+  stages: 3
+  steps_per_stage: 4
+  probe_size: 200
+  n_residual_examples: 4
+
+output_dir: runs/mock_boost

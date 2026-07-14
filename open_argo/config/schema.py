@@ -101,6 +101,26 @@ class GrpoConfig(BaseModel):
     lora_alpha: int = 32
 
 
+class BoostConfig(BaseModel):
+    """Residual boosting: stack OPRO stages on the ensemble's residuals.
+
+    Each stage runs a short OPRO search whose scorer freezes the committed
+    rubrics and fits only the candidate's logit weight, so a stage is rewarded
+    exclusively for explaining what the previous stages MISS (see
+    ``scoring/ensemble.py``).
+    """
+
+    stages: int = 3  # total committed rubrics (incl. any init_rubrics)
+    steps_per_stage: int = 6  # OPRO steps per stage
+    probe_size: int = 512  # sub-pool for batches, alpha fits, residual mining
+    n_residual_examples: int = 6  # worst-residual pairs shown in the stage preamble
+    example_chars: int = 500  # truncation per prompt/response in those examples
+    ridge: float = 1e-3  # L2 on the alphas (joint refit is mildly collinear)
+    # Paths to rubric JSONs committed as the first stages (e.g. the best rubric
+    # from a previous plain OPRO run) so stage 1 compute is not re-spent.
+    init_rubrics: list[str] = Field(default_factory=list)
+
+
 class RunConfig(BaseModel):
     """Top-level experiment config."""
 
@@ -111,6 +131,7 @@ class RunConfig(BaseModel):
     optimizer: OptimizerConfig = Field(default_factory=OptimizerConfig)
     scorer: ScorerConfig = Field(default_factory=ScorerConfig)
     grpo: GrpoConfig = Field(default_factory=GrpoConfig)
+    boost: BoostConfig = Field(default_factory=BoostConfig)
 
     output_dir: str = "runs/argo"
     eval_every: int = 1  # evaluate held-out agreement every N steps

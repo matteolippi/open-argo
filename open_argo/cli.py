@@ -72,6 +72,19 @@ def _cmd_grpo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_boost(args: argparse.Namespace) -> int:
+    from open_argo.boosting import run_boost
+
+    cfg = _load(args.config, args.mock)
+    if args.output_dir:
+        cfg.output_dir = args.output_dir
+    if args.stages:
+        cfg.boost.stages = args.stages
+    summary = run_boost(cfg)
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
 def _cmd_eval(args: argparse.Namespace) -> int:
     from open_argo.data.loaders import load_jsonl
     from open_argo.data.splits import train_eval_split
@@ -115,6 +128,11 @@ def build_parser() -> argparse.ArgumentParser:
     sg.add_argument("--output-dir", help="Override output_dir.")
     sg.add_argument("--steps", type=int, help="Override grpo.max_steps.")
     sg.set_defaults(func=_cmd_grpo)
+
+    sb = sub.add_parser("boost", help="Residual boosting: stack rubrics on residuals.")
+    sb.add_argument("--output-dir", help="Override output_dir.")
+    sb.add_argument("--stages", type=int, help="Override boost.stages.")
+    sb.set_defaults(func=_cmd_boost)
 
     se = sub.add_parser("eval", help="Held-out agreement for a saved rubric.")
     se.add_argument("--rubric", required=True, help="Path to a rubric JSON file.")

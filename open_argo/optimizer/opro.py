@@ -32,18 +32,34 @@ _HEADER = (
 )
 
 
-def _display_score(score: float) -> int:
-    """Present an objective score as an integer (score × 100), per OPRO."""
-    return round(score * 100)
+def _display_score(score: float) -> str:
+    """Present an objective score as score × 100 with one decimal.
+
+    Vanilla OPRO shows integers, but our KL objective lives in a narrow band
+    (e.g. -0.030 to -0.020, and residual-boosting stages move it by ~0.002), so
+    pure integers would render every candidate identically and give the
+    meta-prompt no gradient. One decimal keeps the OPRO "small readable numbers"
+    property while preserving the differences that matter.
+    """
+    return f"{score * 100:.1f}"
 
 
-def build_meta_prompt(trajectory: list[tuple[Rubric, float]], best_score: float) -> str:
+def build_meta_prompt(
+    trajectory: list[tuple[Rubric, float]],
+    best_score: float,
+    preamble: str | None = None,
+) -> str:
     """Assemble the OPRO meta-prompt from the retained trajectory.
 
     ``trajectory`` must already be sorted ascending by score (best last), as the
-    selection strategy returns it. Pure function — unit-tested directly.
+    selection strategy returns it. ``preamble`` is optional task context injected
+    right after the header — the residual-boosting driver uses it to describe
+    the already-committed rubrics and show pairs the ensemble gets wrong. Pure
+    function — unit-tested directly.
     """
     lines = [_HEADER, ""]
+    if preamble:
+        lines += [preamble, ""]
     if not trajectory:
         lines.append("(No previous rubrics yet — propose a strong first attempt.)")
     else:
@@ -72,10 +88,12 @@ class OPROOptimizer:
         temperature: float = 0.8,
         elite_size: int = 4,
         recent_size: int = 8,
+        preamble: str | None = None,
     ) -> None:
         self.policy = policy
         self.n_rubrics = n_rubrics
         self.temperature = temperature
+        self.preamble = preamble
         self.selection: SelectionStrategy = make_selection_strategy(
             selection_strategy,
             k=top_k,
@@ -88,7 +106,9 @@ class OPROOptimizer:
         best = self.selection.best()
         best_score = best[1] if best is not None else 0.0
 
-        meta_prompt = build_meta_prompt(self.selection.trajectory(), best_score)
+        meta_prompt = build_meta_prompt(
+            self.selection.trajectory(), best_score, preamble=self.preamble
+        )
         candidates = self.policy.generate(
             meta_prompt, n=self.n_rubrics, temperature=self.temperature
         )

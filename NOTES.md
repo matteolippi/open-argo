@@ -111,3 +111,40 @@ This is the key methodological lesson: **run the ceiling diagnostic first.** The
 achievable agreement is bounded by how predictable the RM is from *any* rubric
 (here ≈ its agreement with humans); optimizer choice only matters if that bound
 leaves headroom.
+
+## Residual boosting (v3) — surfacing non-obvious rubrics
+
+Single-rubric search converges to "obvious" rubrics (accuracy, relevance,
+helpfulness) because those explain most of the preference mass; a candidate
+capturing a subtle RM quirk but dropping an obvious criterion scores worse and
+is never retained. v3 borrows gradient boosting: fit rubric 1 as usual, then
+search for rubric 2 **on the residuals** (the preferences rubric 1 fails to
+predict), and so on. See `open_argo/scoring/ensemble.py` and
+`open_argo/boosting.py`; run with `open-argo -c configs/arena_boost.yaml boost`.
+
+Mechanics (all our choices — the paper has no ensemble concept):
+
+- The ensemble is **additive in Bradley-Terry logit space**:
+  `logit p_ens = Σ_k α_k · (g_k(y1) − g_k(y2))`, with `g_k` the judge's grade
+  under rubric k. Stagewise additive logistic regression, LogitBoost-style.
+- While stage k is searched, committed α's are **frozen** and only the
+  candidate's α is fit per batch (soft-label logistic regression, damped
+  Newton, small ridge). On commit, all α's are refit jointly.
+- **The sign of α is part of the fit** — the policy is told to describe any
+  property that explains the residual, including ones the RM *dislikes*
+  (negative weight = an anti-preference, itself a finding).
+- Each residual stage's meta-prompt gets a **preamble**: the committed rubrics
+  with their fitted weights, plus the probe pairs the current ensemble gets
+  most wrong (the textual analogue of a gradient).
+- Two honest-evaluation details: candidate α's are fit on train batches, never
+  on eval; stage-over-stage deltas are reported with a **paired bootstrap** CI
+  (matched eval pairs), next to the per-stage Wilson CI.
+- `_display_score` now shows one decimal (score×100) instead of pure OPRO
+  integers — residual-stage KL improvements (~0.002) would otherwise render
+  every candidate identically and give the meta-prompt no gradient.
+
+Why this can beat the ~69% "ceiling": the diagnostic only bounded *single*
+rubrics. An ensemble with fitted weights is a strictly richer class, so
+boosting is also the cleanest test of whether the unexplained ~31% is
+structured (stages keep helping) or noise (α's shrink to ~0 and deltas sit
+inside the paired CI) — either outcome is informative.

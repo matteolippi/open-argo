@@ -14,10 +14,14 @@ accuracy.
 from __future__ import annotations
 
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from open_argo.data.schema import Pair
-from open_argo.judge.base import Judge
 from open_argo.rubric import Rubric
+
+if TYPE_CHECKING:  # type-only: importing Judge at runtime would be circular
+    # (judge.base needs scoring.metrics, whose package init imports this module)
+    from open_argo.judge.base import Judge
 from open_argo.scoring.metrics import agreement_accuracy, bradley_terry, kl_bernoulli
 
 
@@ -80,21 +84,28 @@ class Scorer:
             )
 
         # Dedup completions across the batch, grade the unique ones concurrently.
-        unique: dict[tuple[str, str], float] = {}
-        for p in pairs:
-            unique.setdefault((p.prompt, p.y1), 0.0)
-            unique.setdefault((p.prompt, p.y2), 0.0)
-        keys = list(unique)
-        grades = self._map(keys, lambda k: self.judge.grade(k[0], k[1], rubric))
-        for k, g in zip(keys, grades, strict=True):
-            unique[k] = g
-
+        items = [(p.prompt, p.y1) for p in pairs] + [(p.prompt, p.y2) for p in pairs]
+        grades = self.grade_completions(rubric, items)
+        n = len(pairs)
         return [
-            bradley_terry(
-                unique[(p.prompt, p.y1)], unique[(p.prompt, p.y2)], beta=self.judge_beta
-            )
-            for p in pairs
+            bradley_terry(g1, g2, beta=self.judge_beta)
+            for g1, g2 in zip(grades[:n], grades[n:], strict=True)
         ]
+
+    def grade_completions(
+        self, rubric: Rubric, items: list[tuple[str, str]]
+    ) -> list[float]:
+        """Grade ``(prompt, completion)`` items under ``rubric``, one grade each.
+
+        Duplicates are graded once (pointwise dedup, SPEC §5) and grading runs
+        concurrently. This is the raw-grade primitive: ``judge_prefs`` builds
+        Bradley-Terry preferences on top of it, and the boosting ensemble
+        (``scoring/ensemble.py``) uses it directly with its own cross-step cache.
+        """
+        unique = list(dict.fromkeys(items))
+        grades = self._map(unique, lambda k: self.judge.grade(k[0], k[1], rubric))
+        lookup = dict(zip(unique, grades, strict=True))
+        return [lookup[it] for it in items]
 
     def _map(self, items: list, fn):
         """Apply ``fn`` over ``items``, concurrently when it helps, preserving order."""
@@ -118,7 +129,7 @@ class Scorer:
         prefs = self.judge_prefs(rubric, batch)
         terms: list[float] = []
         for pair, p_judge in zip(batch, prefs, strict=True):
-            target = self._target(pair)
+            target = self.target(pair)
             if target is None:
                 continue
             if self.objective is ScoreObjective.KL_SOFTLABELS:
@@ -129,7 +140,8 @@ class Scorer:
             return 0.0
         return sum(terms) / len(terms)
 
-    def _target(self, pair: Pair) -> float | None:
+    def target(self, pair: Pair) -> float | None:
+        """The soft preference the rubric is fit against (p_rm or human label)."""
         if self.label_source is LabelSource.RM:
             return pair.p_rm
         return None if pair.human_label is None else float(pair.human_label)

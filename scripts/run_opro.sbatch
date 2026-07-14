@@ -4,16 +4,18 @@
 #SBATCH --time=08:00:00
 #SBATCH --output=runs/slurm-%j.out
 #
-# Full OPRO run on SLURM: serve gpt-oss-120b with vLLM, then run the loop against it.
+# Full run on SLURM: serve gpt-oss-120b with vLLM, then run the loop against it.
 # Per cluster policy: no --partition, no custom CPU/mem (GPU defaults are correct).
 #
-#   sbatch scripts/run_opro.sbatch configs/skywork_opro.yaml
+#   sbatch scripts/run_opro.sbatch configs/skywork_opro.yaml         # OPRO loop
+#   sbatch scripts/run_opro.sbatch configs/arena_boost.yaml boost    # residual boosting
 #
 # Assumes the offline RM precompute jsonl already exists (run `open-argo ... precompute`
 # once on a GPU first); the loop itself does not need the RM.
 set -euo pipefail
 
 CONFIG="${1:-configs/skywork_opro.yaml}"
+SUBCOMMAND="${2:-run}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
 
@@ -38,9 +40,9 @@ until curl -sf http://localhost:8000/v1/models >/dev/null 2>&1; do
     kill -0 $VLLM_PID 2>/dev/null || { echo "[sbatch] vLLM died; see runs/vllm-$SLURM_JOB_ID.log"; exit 1; }
     sleep 10
 done
-echo "[sbatch] vLLM is up. Starting OPRO."
+echo "[sbatch] vLLM is up. Starting: open-argo -c $CONFIG $SUBCOMMAND"
 
 # Client HF cache = our owned /data cache (has the RM if precompute is re-run).
-HF_HOME=/data/artifacts/mlippi/hf_cache "$CLIENT" -c "$CONFIG" run
+HF_HOME=/data/artifacts/mlippi/hf_cache "$CLIENT" -c "$CONFIG" "$SUBCOMMAND"
 
 echo "[sbatch] done."

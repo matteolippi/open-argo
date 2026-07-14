@@ -1,0 +1,63 @@
+# Residual boosting on the arena setup: fit rubric 1 with plain OPRO, then fit
+# each later rubric on the ensemble's RESIDUALS (what the RM does that the
+# committed rubrics don't predict). Goal: (1) beat the single-rubric ~69%
+# ceiling if the residual is structured, and (2) surface NON-obvious rubric
+# entries — later stages earn nothing for repeating accuracy/relevance.
+#
+#   1) precompute exists (data/cache/arena55k_4k_skyworkrm.jsonl)
+#   2) serve gpt-oss-120b on :8000
+#   3) open-argo -c configs/arena_boost.yaml boost
+#
+# Stage 1 is seeded from the best plain-OPRO rubric (runs/arena_scaled) so its
+# compute is not re-spent; stages 2-4 are searched on residuals.
+
+rm:
+  type: skywork
+  name: Skywork/Skywork-Reward-Llama-3.1-8B-v0.2
+  beta: 0.05
+
+judge:
+  type: llm
+  name: openai/gpt-oss-120b
+  beta: 0.2
+  reasoning_effort: low
+  scale_max: 10
+  backend:
+    base_url: http://localhost:8000/v1
+
+policy:
+  reuse_judge: true
+  reasoning_effort: medium
+
+data:
+  source: arena55k
+  pool_size: 4200
+  batch_B: 48
+  resample_B: true
+  eval_size: 600
+  seed: 0
+  precompute_path: data/cache/arena55k_4k_skyworkrm.jsonl
+
+optimizer:
+  type: opro
+  selection_strategy: two_pool
+  n_rubrics: 10
+  top_k: 12
+  temperature: 1.0
+
+scorer:
+  objective: kl_softlabels
+  label_source: rm
+  mode: pointwise
+  max_concurrency: 48
+
+boost:
+  stages: 4
+  steps_per_stage: 6
+  probe_size: 512
+  n_residual_examples: 6
+  example_chars: 500
+  init_rubrics:
+    - runs/arena_scaled/final_rubric.json
+
+output_dir: runs/arena_boost
